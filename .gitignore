@@ -1,0 +1,9 @@
+.vscode/
+/logs/
+/datos/
+/ejecs/
+node_modules/
+*.log
+*.tmp
+.env
+*.env
