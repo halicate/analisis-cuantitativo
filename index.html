@@ -1779,27 +1779,42 @@ function bestWorstDay(data) {
   r.sort((a,b) => b.ret - a.ret);
   return { best: r[0], worst: r[r.length-1] };
 }
-function monthlyReturns(data) {
-  const m = new Map();
-  for (const d of data) {
-    const key = `${d.date.getUTCFullYear()}-${String(d.date.getUTCMonth()+1).padStart(2,'0')}`;
-    if (!m.has(key)) m.set(key, []);
-    m.get(key).push(d.vl);
+// Rentabilidades de periodos naturales. La base es siempre el último VL
+// anterior al inicio del periodo, nunca la primera observación del periodo.
+function calendarPeriodReturns(data, periodKey) {
+  // El cálculo es deliberadamente autosuficiente: las entradas externas pueden
+  // no haber pasado por parseCSV. En fechas duplicadas, el último valor gana.
+  const byDate = new Map();
+  for (const d of data || []) {
+    const t = d && d.date instanceof Date ? d.date.getTime() : NaN;
+    if (isFinite(t) && isFinite(d.vl) && d.vl > 0) byDate.set(t, d.vl);
   }
-  const r = new Map();
-  for (const [k,v] of m) if (v.length >= 2) r.set(k, v[v.length-1]/v[0] - 1);
-  return r;
+  const sorted = [...byDate.entries()]
+    .sort((a,b) => a[0] - b[0])
+    .map(([t, vl]) => ({ date: new Date(t), vl }));
+
+  const periods = new Map();
+  let previous = null;
+  for (const d of sorted) {
+    const key = periodKey(d.date);
+    if (!periods.has(key)) periods.set(key, { initial: previous, final: d.vl });
+    else periods.get(key).final = d.vl;
+    previous = d.vl;
+  }
+
+  const returns = new Map();
+  for (const [key, values] of periods) {
+    if (values.initial !== null) returns.set(key, values.final / values.initial - 1);
+  }
+  return returns;
+}
+function monthlyReturns(data) {
+  return calendarPeriodReturns(data, date =>
+    `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,'0')}`
+  );
 }
 function yearlyReturns(data) {
-  const m = new Map();
-  for (const d of data) {
-    const k = d.date.getUTCFullYear();
-    if (!m.has(k)) m.set(k, []);
-    m.get(k).push(d.vl);
-  }
-  const r = new Map();
-  for (const [k,v] of m) if (v.length >= 2) r.set(k, v[v.length-1]/v[0] - 1);
-  return r;
+  return calendarPeriodReturns(data, date => date.getUTCFullYear());
 }
 function bestWorstMonth(data) {
   const m = monthlyReturns(data);
